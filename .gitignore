@@ -1,0 +1,15 @@
+config.json
+*.key
+*.crt
+*.pem
+*.p12
+house.json
+house.tmp
+.dev-data/
+house.bak
+build/
+*.bin
+*.elf
+*.map
+.DS_Store
+Thumbs.db

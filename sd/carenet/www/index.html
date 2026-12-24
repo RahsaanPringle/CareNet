@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin">
+  <title>CareNet · Home care</title>
+  <link rel="icon" href="FavIcon.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="FavIcon.png">
+  <link href="style.css" rel="stylesheet">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <form id="login" class="panel" hidden>
+    <div class="brand"><span>♥</span>CareNet</div>
+    <h1>Welcome home</h1>
+    <p id="loginHint">Use your account ID and password. For an initial or replacement access key, leave the ID blank.</p>
+    <label id="accountField">Account ID<input id="accountId" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32"></label>
+    <label id="demoPicker" hidden>Demo user<select id="demoUser"></select></label>
+    <label><span id="credentialLabel">Password or access key</span><input id="key" type="password" autocomplete="current-password" maxlength="128" required></label>
+    <label class="remember"><input id="remember" type="checkbox" checked> Keep me signed in on this device</label>
+    <button class="primary">Sign in</button>
+    <p id="loginError" role="alert"></p>
+  </form>
+  <div id="shell" hidden>
+    <aside>
+      <div class="brand"><span>♥</span>CareNet</div>
+      <small>Home care</small>
+      <nav aria-label="Care tools"></nav>
+      <div class="account"><strong id="identity"></strong><button id="logout">Sign out</button></div>
+    </aside>
+    <main>
+      <header><span id="today"></span><div class="actions"><span class="meta" id="storageStatus"></span><button id="sync">Refresh</button></div></header>
+      <p id="notice" role="status"></p>
+      <div id="view"></div>
+      <footer>Chat is shared. Board messages are between two people. Keep medical records elsewhere. For urgent help, call directly. CareNet does not send alerts.</footer>
+    </main>
+  </div>
+  <dialog><form id="editor"><div id="fields"></div><p id="problem" role="alert"></p>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button id="submit" class="primary">Save</button></div>
+  </form></dialog>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "serverName": "CareNet",
+  "hostname": "carenet",
+  "wifi": {
+    "ssid": "YOUR_WIFI_NAME",
+    "password": "YOUR_WIFI_PASSWORD"
+  },
+  "admin": {
+    "username": "admin",
+    "password": "REPLACE_WITH_A_UNIQUE_PASSWORD"
+  }
+}
