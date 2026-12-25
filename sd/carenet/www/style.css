@@ -85,7 +85,7 @@ input,select,textarea{width:100%;min-width:0;background:white;padding:.7rem;bord
 textarea{min-height:95px;resize:vertical}
 dialog{width:min(94%,500px);color:inherit;max-height:92vh}
 dialog::backdrop{background:#123d395e}
-#fields{display:grid;gap:.9rem}
+#fields,#invitation{display:grid;min-width:0;gap:.9rem}
 .patient-choice{padding:.75rem 1rem;background:var(--mint);border-radius:12px}
 .patient-choice label{display:flex;align-items:center;gap:.65rem;cursor:pointer;font-weight:700;min-height:40px}
 .patient-choice input{width:1.4rem;height:1.4rem;accent-color:var(--pine);margin:0;cursor:pointer}
@@ -99,6 +99,13 @@ dialog::backdrop{background:#123d395e}
 .dots{height:9px;display:flex;gap:3px;align-items:center}
 .dot{width:7px;height:7px;border-radius:50%;background:#bb612a}
 .dot.availability{background:#18775b}.dot.task{background:#646ab7}
+.visit-map{min-width:0;margin-bottom:1rem}
+.visit-map label{grid-template-columns:minmax(0,1fr);margin-bottom:.8rem}
+.visit-map select{text-overflow:ellipsis}
+a[data-action=visit]{display:inline-flex;align-items:center;min-height:44px;font-size:.92rem;margin-left:.6rem}
+.invite-choice{display:flex;align-items:center;gap:.6rem}
+.invite-choice input{width:1.2rem;height:1.2rem}
+#invite-preview{white-space:pre-wrap}
 .map{display:block;width:100%;max-height:410px;background:#edf4ee;border-radius:15px;margin-bottom:1rem}
 .credit{font-size:.85rem}
 .map text{font:600 15px system-ui}

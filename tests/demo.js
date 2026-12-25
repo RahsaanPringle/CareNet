@@ -87,6 +87,18 @@ window.addEventListener("load",async()=>{
  check(q('a[href="mailto:sam@example.com"]'),'team email');
  go("admin");
  check(q('a[href="tel:5405550103"]')&&q('a[href="mailto:lee@example.com"]'),'admin contacts');
+ c('[data-action=inviteMember][data-id=u1]');
+ const draftText=()=>q('#invite-preview').value;
+ check(draftText().includes('Sam')&&!draftText().includes('pass'),'invite defaults');
+ check(q('#invite-url').value===(location.protocol==='file:'?'':location.origin+'/'),'invite origin');
+ q('#invite-url').value='http://192.168.1.40:5500/';
+ q('#invite-url').dispatchEvent(new Event('input',{bubbles:true}));
+ check(draftText().includes('Open http://192.168.1.40:5500/'),'invite preserves HTTP and port');
+ c('#invite-network');q('#invite-ssid').value='Test network';q('#invite-wifi').value='fake-secret';
+ q('#invite-ip').value='192.168.1.40';c('#invite-key');
+ check(draftText().includes('192.168.1.40')&&draftText().includes('fake-secret')&&draftText().includes('password: pass'),'optional invite details');
+ c('#invite-network');check(!draftText().includes('fake-secret'),'omit wifi');c('#cancel');await tick();
+ check(!q('#invite-wifi')&&!JSON.stringify(db).includes('fake-secret'),'discard invite');
  c('[data-action=add]');fill('name','Taylor');check(!q('[name=patient]').checked,'new member default');c('[name=patient]');c('#submit');await tick();
  check(q('#fields input').value==='pass','key');c('#cancel');await tick();
  check(q('#view').textContent.includes('Taylor'),'new user');
@@ -123,6 +135,12 @@ window.addEventListener("load",async()=>{
  check(q('[aria-label="Previous month"]')&&q('[aria-label="Next month"]'),'month navigation');
  c('[data-action=add][data-id=appointment]');fill('title','Family visit');fill('time','18:00');await save();
  check(q('#view').textContent.includes('Family visit'),'calendar');go('appointment');
+ check(q('.appointment-pin').getAttribute('transform')==='translate(300 160)'&&q('.patient-pin')&&q('.admin-pin'),'visit map');
+ c('[data-action=visit][data-id=g]');check(q('.appointment-pin title').textContent==='Follow-up visit','select visit');
+ const pickVisit=id=>{q('#visit-map').value=id;q('#visit-map').dispatchEvent(new Event('change',{bubbles:true}));};
+ pickVisit(records('appointment').find(i=>i.title==='Family visit').id);
+ check(!q('.map')&&q('.visit-map').textContent.includes('latitude'),'unmapped visit');
+ pickVisit('c');
  c('[data-action=edit]');fill('title','Edited visit');await save();check(q('#view').textContent.includes('Edited visit'),'edit');
  c('[data-action=edit][data-id=g]');
  const followUp='37.337723809606246, -79.98251838270076';
@@ -212,6 +230,7 @@ window.addEventListener("load",async()=>{
  }
  fill('phone','555-0200');fill('address','42 Example Lane');fill('coordinates',pair);await save();
  go('map');center('Lee');
+ go('appointment');check(q('.caregiver-pin title').textContent==='Sam'&&q('.patient-pin title').textContent==='Lee','visit team');
  go('profile');check(q('#view').textContent.includes('555-0100'),'admin unchanged');
  go('people');c('[data-action=profile][data-id=u2]');
  check(q('[name=coordinates]').value===pair && q('[name=phone]').value==='555-0200'&&q('[name=address]').value==='42 Example Lane','profile round trip');

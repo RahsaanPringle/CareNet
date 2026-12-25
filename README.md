@@ -2,6 +2,18 @@
 
 A small, single-household organizer for a CYD ESP32 display and microSD card. The display shows server status. Family members and caregivers use the web app on phones and computers connected to the home network. The firmware adapts the Wi-Fi, HTTPS, display and configuration setup from TraxxiServer. CareNet builds independently.
 
+## Inviting a member
+
+On **Care team**, select **Invite** beside another member. Check the site URL and optionally enter the server IP shown on the CYD display. The form uses the current server URL, including its protocol and port. For another phone, replace localhost with a reachable network hostname or IP. When opened from disk, the URL starts blank.
+
+After **Add member** or **Replace key**, the admin can include the newly issued access key before closing the dialog. Leave the account ID blank for access-key sign-in. Set a personal password from **My profile**. Later invitations cannot retrieve a saved password or an old key.
+
+Wi-Fi details are optional and entered manually. CareNet does not save the invitation to household records, chat or browser storage. Review the preview before copying, sharing or opening an email or text draft. Check the recipient and consider sending credentials separately. The clipboard, messaging app or recipient may keep a copy.
+
+## Appointment locations
+
+Open **Appointments** and choose a visit from the selector or use **Show on map**. The map centers on that visit and fits the patient, admin and caregivers with shared coordinates. Enter coordinates in the appointment and member profiles to place pins. The main **Map** stays patient-centered.
+
 ## Preview without hardware
 
 Open [the dashboard](sd/carenet/www/index.html) directly from disk or serve the www folder over HTTP on localhost, 127.0.0.1 or [::1] (for example http://localhost:5500/). Choose Morgan (admin), Sam (patient) or Lee (caregiver) and enter **pass**. New demo accounts also use **pass**. Use **Sign out** to switch users without losing changes in the current tab. This public demo password only simulates login. Never use it for a real household. The preview saves the household in localStorage on this browser. Reloading restores saved changes instead of rebuilding the sample data. If locked out of the local demo, clear site data for the preview origin in browser settings. This also removes other saved data for that origin. Only use fictional information and test passwords in the preview. It never sends entries to a device. Opening an external map link still uses the internet.

@@ -127,7 +127,7 @@ function row(i, compact=false) {
   const details=[page==="calendar"?"":dayLabel(i.date),time,i.place,i.address,shift?nameOf(i.author):nameOf(i.assigned)].filter(Boolean).join(" · ");
   return `<div class="row schedule-row"><div class="grow schedule-info">
     <span class="kind ${esc(i.type)}">${icon(i.done?"done":i.type)}</span>
-    <div><strong class="${i.done?"done":""}">${esc(i.title)}</strong><p>${esc(details)}</p>${eventDownload(i)}</div></div>${task?btn(i.done?"Reopen":"Complete","toggle",i.id):""}${compact?"":tools(i)}</div>`;
+    <div><strong class="${i.done?"done":""}">${esc(i.title)}</strong><p>${esc(details)}</p>${eventDownload(i)}${page==="appointment"&&validPoint(i)?` <a href="#visit-map" data-action="visit" data-id="${esc(i.id)}">${icon("map")}Show on map</a>`:""}</div></div>${task?btn(i.done?"Reopen":"Complete","toggle",i.id):""}${compact?"":tools(i)}</div>`;
 }
 function panel(title,to,body){
   return `<section class="panel"><div class="between"><h2>${title}</h2>${btn("View all →","go",to)}</div>${body}</section>`;
@@ -161,18 +161,20 @@ function home(){
 function emailAddress(email){
   return encodeURIComponent(email).replace("%40","@").replaceAll("%2B","+");
 }
-function deliveryLinks(user,text){
+function deliveryLinks(user,text,invite=false){
   const links={};
   if(!user) return links;
   const body=encodeURIComponent(text);
   const email=user.email?.trim();
   if(email && /^[^\s@]+@[^\s@]+$/.test(email))
     links.email="mailto:"+emailAddress(email)+"?subject=CareNet%20message&body="+body;
+  if(invite) links.email=links.email?.replace("?subject=CareNet%20message","?subject=CareNet%20invitation")||"mailto:?subject=CareNet%20invitation&body="+body;
   const number=user.phone?.replace(/[().\s-]/g,"");
-  if(number && /^\+?\d{3,15}$/.test(number)){
+  const validNumber=number && /^\+?\d{3,15}$/.test(number);
+  if(invite||validNumber){
     const apple=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
-    links.sms="sms:"+number+(apple?"&":"?")+"body="+body;
+    links.sms="sms:"+(validNumber?number:"")+(apple?"&":"?")+"body="+body;
   }
   return links;
 }
@@ -271,6 +273,7 @@ function contact(u){
   <p class="contact-details">${contactDetails(u)}</p>
   <div class="contact-links">
     ${contactDownload(u)}
+    ${u.id!==db.me?`<a href="#editor" data-action="inviteMember" data-id="${esc(u.id)}" aria-haspopup="dialog">${icon("send")}Invite</a>`:""}
     ${u.id===db.me?'<a href="#editor" data-action="password">Change password</a>':""}
     ${u.id===db.me||db.me==="admin"?`<a href="#editor" data-action="profile" data-id="${esc(u.id)}" aria-haspopup="dialog">${icon("edit")}${u.id===db.me?"Edit my profile":"Edit profile"}</a>`:""}
   </div>
@@ -282,15 +285,15 @@ function validPoint(p){
 // Only the HTTP loopback demo requests street tiles. The CYD and file preview stay offline.
 const streetDemo=preview && location.protocol==="http:";
 let zoomChange=0;
-function streetLayer(patient,pins){
+function streetLayer(center,pins){
   const latitudeY=lat=>(1-Math.asinh(Math.tan(Number(lat)*Math.PI/180))/Math.PI)/2;
-  const x0=(Number(patient.lng)+180)/360, y0=latitudeY(patient.lat);
-  const dx=p=>((Number(p.lng)-Number(patient.lng)+540)%360-180)/360;
+  const x0=(Number(center.lng)+180)/360, y0=latitudeY(center.lat);
+  const dx=p=>((Number(p.lng)-Number(center.lng)+540)%360-180)/360;
   const dy=p=>latitudeY(p.lat)-y0;
-  // Fit around the patient, leaving room for the pin labels at all four edges.
+  // Fit around the center, leaving room for the pin labels at all four edges.
   const extent=Math.max(0,...pins.flatMap(p=>[Math.abs(dx(p))/265,Math.abs(dy(p))/130]));
   const fit=Math.min(16,Math.floor(Math.log2(1/(256*extent))));
-  const zoom=Math.min(18,Math.max(2,fit+zoomChange));
+  const zoom=Math.min(18,Math.max(0,fit+zoomChange));
   const count=2**zoom, world=256*count;
   const left=x0*world-300, top=y0*world-160;
   let tiles="";
@@ -312,36 +315,69 @@ view.addEventListener("error",event=>{
   }
 },true);
 
-function mapView(){
+let selectedVisit="";
+function showVisit(id){
+  selectedVisit=id;
+  zoomChange=0;
+  render();
+  $("#visit-map")?.focus();
+}
+view.addEventListener("change",e=>{
+  if(e.target.id==="visit-map") showVisit(e.target.value);
+});
+function appointmentMap(visits){
+  const mapped=visits.filter(validPoint);
+  const visit=visits.find(v=>v.id===selectedVisit)||mapped.find(v=>v.date>=today())||mapped.at(-1)||visits[0];
+  if(!visit) return "";
+  selectedVisit=visit.id;
+  return `<div class="visit-map"><label>Appointment location<select id="visit-map">
+    ${visits.map(v=>`<option value="${esc(v.id)}" ${visit===v?"selected":""}>${esc([dayLabel(v.date),clock(v.time),v.title].filter(Boolean).join(" - "))}</option>`).join("")}
+    </select></label>${mapView(visit)}</div>`;
+}
+function mapView(visit=null){
   const patient=person(db.patientId);
-  const centered=patient&&validPoint(patient);
-  const caption=!patient?"Choose the patient in Admin to center the map.":
+  const center=visit||patient;
+  const centered=center&&validPoint(center);
+  const caption=visit?(centered?"Centered on "+visit.title:"Add latitude and longitude to this appointment to see its map."):
+!patient?"Choose the patient in Admin to center the map.":
     centered?"Centered on "+patient.name+" · Patient":
     "To center the map, add latitude and longitude to the profile for "+patient.name+".";
-  const list=[...db.users,...records("appointment").sort(byDate)]
+  const list=visit?[visit,...db.users]:[...db.users,...records("appointment").sort(byDate)]
     .filter(p=>p===patient||p.place||p.address||validPoint(p))
     .sort((a,b)=>Number(b===patient)-Number(a===patient));
   const pins=list.filter(validPoint);
-  const lat=centered?Number(patient.lat):0, lng=centered?Number(patient.lng):0;
+  const lat=centered?Number(center.lat):0, lng=centered?Number(center.lng):0;
   const stretch=Math.cos(lat*Math.PI/180);
   const offset=p=>((Number(p.lng)-lng+540)%360-180)*stretch;
   const scale=1/Math.max(.00001,...pins.flatMap(p=>[Math.abs(p.lat-lat)/128,Math.abs(offset(p))/260]));
   const streets=streetDemo && centered && pins.every(p=>Math.abs(p.lat)<=85.0511)
-    ? streetLayer(patient,pins) : null;
-  // Draw the patient last so a visitor at the same address cannot hide the center.
+    ? streetLayer(center,pins) : null;
+  const role=p=>p===patient?"patient":!p.name?"appointment":p.id==="admin"?"admin":"caregiver";
+  const colors={patient:"#684198",appointment:"#a44f22",admin:"#235d99",caregiver:"#185a4d"};
+  const used=[];
   const plot=!centered?"":pins.map((p,i)=>{
     const [x,y]=streets?streets.point(p):[300+offset(p)*scale,160-(p.lat-lat)*scale];
-    return `<g class="${p===patient?"patient-pin":"pin"}" transform="translate(${x} ${y})"><title>${esc(p.name||p.title)}</title><circle r="${p===patient?19:15}" stroke="white" stroke-width="2" fill="${p===patient?"#684198":p.name?"#185a4d":"#a44f22"}"/><text fill="white" text-anchor="middle" y="5">${i+1}</text></g>`;
+    let a=x,b=y;
+    // Keep the center fixed and connect displaced labels to their actual location.
+    for(let n=0;n<160&&used.some(([u,v])=>Math.hypot(a-u,b-v)<36);n++){
+      const radius=38+Math.floor(n/8)*36;
+      a=Math.max(20,Math.min(580,x+radius*Math.cos(n*Math.PI/4)));
+      b=Math.max(20,Math.min(300,y+radius*Math.sin(n*Math.PI/4)));
+    }
+    used.push([a,b]);
+    const color=colors[role(p)];
+    return `<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" stroke="${color}" stroke-width="2"/><g class="${role(p)}-pin" transform="translate(${a} ${b})"><title>${esc(p.name||p.title)}</title><circle r="${p===center?19:15}" stroke="white" stroke-width="2" fill="${color}"/><text fill="white" text-anchor="middle" y="5">${i+1}</text></g>`;
   }).reverse().join("");
   return `<section class="panel stack"><h2>${esc(caption)}</h2><p>${streets?"This demo loads street tiles from OpenStreetMap.":"Only shared places appear here."} No live tracking. Opening a map link shares that location with OpenStreetMap.</p>
     ${streets?`<div class="between"><div class="actions">
-      ${btn("− Zoom out","zoom",Math.max(2,streets.zoom-1)-streets.fit)}
+      ${btn("− Zoom out","zoom",Math.max(0,streets.zoom-1)-streets.fit)}
       ${btn("Fit all","zoom","0")}
       ${btn("+ Zoom in","zoom",Math.min(18,streets.zoom+1)-streets.fit)}
     </div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></div>
     <p id="tile-status" role="status"></p>`:""}
     ${centered?`<svg class="map" role="img" aria-label="${esc(caption)}, north up" viewBox="0 0 600 320"><defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#cfdfd5"/></pattern></defs>
-    <rect width="600" height="320" fill="url(#grid)"/>${streets?`<g class="streets">${streets.tiles}</g>`:""}<text x="12" y="24" stroke="white" stroke-width="4" paint-order="stroke">↑ N</text>${plot}</svg><p>Relative positions · Purple for the patient, green for other people, orange for appointments. Nearby pins can overlap.</p>`:""}
+    <rect width="600" height="320" fill="url(#grid)"/>${streets?`<g class="streets">${streets.tiles}</g>`:""}<text x="12" y="24" stroke="white" stroke-width="4" paint-order="stroke">↑ N</text>${plot}</svg><p>Purple for the patient, blue for admin, green for caregivers, orange for appointments.</p>`:""}
+    ${visit&&!patient?"<p>No patient selected in Admin.</p>":""}
     ${list.map(p=>{
       const n=centered?pins.indexOf(p):-1;
       const url=!validPoint(p)?"https://www.openstreetmap.org/search?query="+encodeURIComponent(p.address||p.place):"https://www.openstreetmap.org/?mlat="+Number(p.lat)+"&amp;mlon="+Number(p.lng)+"#map=15/"+Number(p.lat)+"/"+Number(p.lng);
@@ -353,13 +389,14 @@ function pageKey(id){
   return "carenet.v1."+(preview?"demo":"device")+".page."+id;
 }
 function selectPage(id){
+  if(page!==id){selectedVisit="";zoomChange=0;}
   page=Object.hasOwn(labels,id) && (id!=="admin" || db.me==="admin") ? id : "home";
   try { localStorage.setItem(pageKey(db.me),page); } catch { /* Storage is optional. */ }
 }
 function openMapLink(){
-  if(!db || location.hash!=="#map") return false;
+  if(!db || !["#map","#appointments"].includes(location.hash)) return false;
   zoomChange=0;
-  selectPage("map");
+  selectPage(location.hash==="#appointments"?"appointment":"map");
   // Consume the deep link once so it cannot override later choices or the next user's page.
   try { history.replaceState(history.state,"",location.href.split("#")[0]); } catch { /* Restricted browser. */ }
   return true;
@@ -388,6 +425,10 @@ function render(){
   switch(page){
     case "home": html=home(); break;
     case "map": html+=mapView(); break;
+    case "appointment":
+      html+=appointmentMap(entries.sort(byDate));
+      html+='<section class="panel">'+(entries.map(i=>row(i)).join("")||empty("No appointments yet. Add one above."))+'</section>';
+      break;
     case "calendar": html+=calendar(); break;
     case "admin": case "people": case "profile":
       html+='<div class="grid">'+(page==="profile"?[person(db.me)]:db.users).map(contact).join("")+"</div>"; break;
@@ -501,28 +542,92 @@ function editor(kind,item={}){
   };
   dialog.showModal();
 }
-function showKey(value){
-  $("#fields").innerHTML='<h2>New access key</h2><p>Copy this key now and give it only to the intended member. It will not be shown again.</p><input aria-label="New access key" readonly>';
-  if(preview){
-    $("#fields h2").textContent="Demo user added";
-    $("#fields p").textContent="Sign out and choose this member to try their account. Shared demo password:";
-    $("#fields input").setAttribute("aria-label","Demo password");
+function invitation(user,issued=""){
+  if(!user) return;
+  const key=issued||(preview&&!demoVerifier(user.id)?demoPassword:"");
+  const ip=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)?location.hostname:"";
+  $("#fields").innerHTML=`<div id="invitation"><h2>Invite ${esc(user.name)}</h2>
+    ${issued?`<label>${preview?"Demo password":"New access key"}<input readonly value="${esc(issued)}"></label><p>Copy this now. Closing the invitation clears this key.</p>`:""}
+    ${preview?"<p>Demo only. For another phone, enter a reachable network URL instead of localhost. Use test credentials only.</p>":""}
+    <label>Site URL<input type="url" id="invite-url" required value="${esc(location.protocol==="file:"?"":location.origin+"/")}"></label>
+    <label>Server IPv4 address (optional)<input id="invite-ip" inputmode="decimal" placeholder="From the CYD display" value="${ip}" pattern="([0-9]{1,3}\\.){3}[0-9]{1,3}"></label>
+    ${key?`<label class="invite-choice"><input type="checkbox" id="invite-key"> Include ${preview?"demo password":"new access key"}</label>`:"<p>Use the member's existing login. Only admins can issue a replacement key.</p>"}
+    <label class="invite-choice"><input type="checkbox" id="invite-network"> Include Wi-Fi details</label>
+    <div id="network-fields" hidden>
+      <label>Network name<input id="invite-ssid" autocomplete="off"></label>
+      <label>Wi-Fi password (optional)<input type="password" id="invite-wifi" autocomplete="new-password"></label>
+    </div>
+    <label>Invitation preview<textarea id="invite-preview" readonly rows="7" autocomplete="off"></textarea></label>
+    <p>Check the recipient before sending. A draft or sent message can retain passwords. Consider sharing Wi-Fi separately.</p>
+    <div class="contact-links"><a href="#" id="invite-copy">Copy invite</a>
+      ${navigator.share?'<a href="#" id="invite-share">Share</a>':""}
+      <a href="#" id="invite-email">Email</a><a href="#" id="invite-sms">Text</a>
+    </div></div>`;
+  const fields=$("#invitation"),output=$("#invite-preview");
+  function refresh(){
+    const wifi=$("#invite-network").checked;
+    $("#network-fields").hidden=!wifi;
+    $("#invite-ssid").required=wifi;
+    const address=$("#invite-ip").value.trim();
+    $("#invite-ip").setCustomValidity(address.split(".").some(n=>Number(n)>255)?"Check the IP address.":"");
+    const lines=[(preview?"[CareNet demo] ":"")+"Hi "+user.name+", join our CareNet household.",
+      "Connect to the home Wi-Fi first."];
+    if(wifi){
+      lines.push("Wi-Fi: "+$("#invite-ssid").value);
+      if($("#invite-wifi").value) lines.push("Wi-Fi password: "+$("#invite-wifi").value);
+    }
+    lines.push("Open "+$("#invite-url").value);
+    if(address) lines.push("Server IP: "+address);
+    if(preview) lines.push("Choose "+user.name+" in the demo.");
+    if($("#invite-key")?.checked){
+      if(!preview) lines.push("Leave the account ID blank for the first sign-in.");
+      lines.push((preview?"Demo password: ":"Access key: ")+key,"Change your password under My profile.");
+    }else if(issued&&!preview) lines.push("Ask me for your access key. Leave the account ID blank when using it.");
+    else if(!preview) lines.push("Account ID: "+user.id,"Use your password, or leave the ID blank when using an access key.");
+    output.value=lines.join("\n");
+    $("#problem").textContent="";
   }
-  $("#fields input").value=value;
+  fields.oninput=refresh;
+  fields.addEventListener("click",async event=>{
+    const link=event.target.closest("a");
+    if(!link) return;
+    event.preventDefault();
+    refresh();
+    if(!$("#editor").reportValidity()) return;
+    const text=output.value;
+    try{
+      if(link.id==="invite-copy"){
+        output.select();
+        if(navigator.clipboard) await navigator.clipboard.writeText(text);
+        else if(!document.execCommand("copy")) throw Error();
+        $("#problem").textContent="Invitation copied.";
+      }else if(link.id==="invite-share") await navigator.share({title:"CareNet invitation",text});
+      else{
+        const links=deliveryLinks(user,text,true);
+        location.href=link.id==="invite-email"?links.email:links.sms;
+      }
+    }catch(error){
+      if(error.name!=="AbortError") $("#problem").textContent="Select the invitation preview and copy it manually.";
+    }
+  });
+
+  refresh();
   $("#submit").hidden=true;
-  $("#problem").textContent="";
   $("#cancel").textContent="Done";
   $("#editor").onsubmit=e=>e.preventDefault();
   if(!dialog.open) dialog.showModal();
-  $("#fields input").select();
 }
+
 dialog.onclose=()=>{
   if(dialog.open) return;
   $("#fields").replaceChildren();
   $("#editor").onsubmit=null;
   if(preview && db){reloadSnapshot();void syncPreview();}
 };
-$("#cancel").onclick=()=>dialog.close();
+$("#cancel").onclick=()=>{
+  $("#invitation")?.remove();
+  dialog.close();
+};
 
 // Public preview fixture. Never used for HTTPS device authentication.
 const demoPassword="pass";
@@ -805,7 +910,7 @@ async function run(op,data={},id="",silent=false){
     if(!silent||changed||$("#today").dataset.date!==today()) render();
     $("#today").dataset.date=today();
     if(conflict) throw Error("Someone else saved a change. Close this form and review the latest entries before retrying.");
-    if(issued) showKey(issued);
+    if(issued) invitation(op==="invite"?db.users.at(-1):person(id),issued);
     if(preview && syncUrl){
       if(pendingIds.length) storageStatus("Saved in this browser · JSON sync pending");
       void syncPreview();
@@ -822,7 +927,7 @@ async function run(op,data={},id="",silent=false){
 
 $("#shell").addEventListener("click",event=>{
   const button=event.target.closest("[data-action]");
-  if(button?.matches('a[href="#editor"]')) event.preventDefault();
+  if(button?.matches('a[href="#editor"],a[href="#visit-map"]')) event.preventDefault();
   if(!button) return;
   if(busy&&button.dataset.action!=="go"&&button.dataset.action!=="day"){
     $("#notice").textContent="Sync in progress. Please try again in a moment.";
@@ -832,9 +937,11 @@ $("#shell").addEventListener("click",event=>{
   const item=db.items.find(i=>i.id===id);
   switch(action){
     case "go": selectPage(id);render();window.scrollTo(0,0);$("nav .active").scrollIntoView({block:"nearest",inline:"nearest"});break;
+    case "visit":showVisit(id);break;
     case "zoom":zoomChange=Number(id);render();break;
     case "day":selected=id;render();break;
     case "add":editor(id);break;
+    case "inviteMember":invitation(person(id));break;
     case "password":passwordEditor();break;
     case "reply":editor("board",{recipient:id});break;
     case "edit":editor(item.type,item);break;
